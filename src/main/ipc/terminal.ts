@@ -9,7 +9,15 @@ import {
   type TerminalRecord,
 } from '@shared/types'
 import { applyRename, type NameSource } from '@shared/rename'
-import { getProject, getState, mutate, removeTerminal, upsertTerminal } from '../store/state'
+import { agentTaskTitle } from '@shared/terminal-title'
+import {
+  getProject,
+  getProjectIdForTerminal,
+  getState,
+  mutate,
+  removeTerminal,
+  upsertTerminal,
+} from '../store/state'
 import { getDefaultShell } from '../pty/shell-integration'
 import {
   buildResumeCommand,
@@ -137,7 +145,25 @@ export function setActiveTerminal(projectId: ProjectId, id: TerminalId | null): 
   })
 }
 
+/**
+ * Save each agent task title as the tab's auto name. The live title is not
+ * persisted, and a resumed agent only shows its placeholder until the next
+ * prompt — so without this a restart loses the task name until then. A name
+ * the user set by hand is left alone (see applyRename).
+ */
+function persistAgentTaskTitles(pty: PtyManager): void {
+  pty.addSink({
+    onActivity: (p) => {
+      const task = agentTaskTitle(p.title)
+      const projectId = task ? getProjectIdForTerminal(p.id) : undefined
+      if (task && projectId) renameTerminal(projectId, p.id, task, 'auto')
+    },
+  })
+}
+
 export function registerTerminalIpc(pty: PtyManager): void {
+  persistAgentTaskTitles(pty)
+
   ipcMain.handle(
     IPC.terminals.create,
     (_e, opts: CreateTerminalOptions): TerminalRecord | null => createTerminal(pty, opts)

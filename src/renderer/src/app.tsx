@@ -23,7 +23,7 @@ import { useWindowZoom } from './lib/zoom'
 import { closeProjectTerminal, createProjectTerminal, useWorkspace } from '@renderer/state/store'
 import { useGithub } from './state/github'
 import { BOARD_TAB_PATH, NOTES_TAB_PATH, TODOS_TAB_PATH } from '@renderer/lib/tab-uri'
-import { stripSpinner } from '@shared/terminal-title'
+import { cleanTitle } from '@shared/terminal-title'
 import { useAutopilot } from '@renderer/state/autopilot'
 import { HOME_PROJECT_ID, type ActivityStatus, type Project, type TerminalRecord } from '@shared/types'
 
@@ -136,7 +136,7 @@ export default function App() {
         detail: p.detail,
         changedAt: p.changedAt,
       })
-      s.setTerminalTitle(p.id, p.title ? stripSpinner(p.title) : '')
+      s.setTerminalTitle(p.id, cleanTitle(p.title) ?? '')
 
       const prev = lastActivityStatusRef.current[p.id]
       lastActivityStatusRef.current[p.id] = p.status

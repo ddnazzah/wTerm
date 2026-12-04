@@ -19,6 +19,14 @@ export const READY_GLYPH = '✳'
 const SEPARATORS = '·•‣⋅'
 
 const DECORATION = new RegExp(`^[${READY_GLYPH}${WORKING_GLYPHS}${SEPARATORS}\\s]+`)
+/** A title that opens with an agent state glyph — set by an agent, not a shell. */
+const AGENT_DECORATED = new RegExp(`^[${READY_GLYPH}${WORKING_GLYPHS}]`)
+/**
+ * What Claude Code titles itself before it has a task — at launch, and on a
+ * resumed session until the next prompt. It names the product, not the work, so
+ * it must never stand in for (or overwrite) a tab's real task name.
+ */
+const PLACEHOLDER_TITLE = 'Claude Code'
 
 /**
  * Strip the leading decoration from an agent window title before showing it in
@@ -38,5 +46,16 @@ export function stripSpinner(title: string): string {
 export function cleanTitle(title: string | null | undefined): string | null {
   if (!title) return null
   const stripped = stripSpinner(title).trim()
-  return stripped.length > 0 ? stripped : null
+  return stripped.length > 0 && stripped !== PLACEHOLDER_TITLE ? stripped : null
+}
+
+/**
+ * The task an agent is working on, read from its window title — or null when
+ * the title is not an agent's (shells and editors set undecorated titles) or is
+ * only the placeholder. Main saves this as the tab's auto name, so the task
+ * survives a restart instead of vanishing until the agent's next prompt.
+ */
+export function agentTaskTitle(title: string | null | undefined): string | null {
+  if (!title || !AGENT_DECORATED.test(title)) return null
+  return cleanTitle(title)
 }

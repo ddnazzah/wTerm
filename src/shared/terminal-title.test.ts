@@ -1,5 +1,5 @@
 import { describe, expect, test } from 'vitest'
-import { cleanTitle, stripSpinner } from './terminal-title'
+import { agentTaskTitle, cleanTitle, stripSpinner } from './terminal-title'
 
 describe('stripSpinner', () => {
   test('removes a leading braille spinner frame and separator', () => {
@@ -45,5 +45,43 @@ describe('cleanTitle', () => {
 
   test('passes through a plain title', () => {
     expect(cleanTitle('Terminal work')).toBe('Terminal work')
+  })
+})
+
+describe('cleanTitle — the agent placeholder title', () => {
+  test('treats the bare "Claude Code" placeholder as no title, so the saved name shows', () => {
+    // A resumed session shows this until the next prompt; letting it win would
+    // replace the restored task name with the product name.
+    expect(cleanTitle('✳ Claude Code')).toBeNull()
+    expect(cleanTitle('◐ Claude Code')).toBeNull()
+    expect(cleanTitle('Claude Code')).toBeNull()
+  })
+
+  test('keeps a task title that merely mentions the product', () => {
+    expect(cleanTitle('✳ Fix Claude Code hook')).toBe('Fix Claude Code hook')
+  })
+})
+
+describe('agentTaskTitle', () => {
+  test('returns the task text of a glyph-decorated agent title', () => {
+    expect(agentTaskTitle('✳ Fix login redirect')).toBe('Fix login redirect')
+    expect(agentTaskTitle('◑ Exploring the codebase')).toBe('Exploring the codebase')
+    expect(agentTaskTitle('⠋ · Refactoring the parser')).toBe('Refactoring the parser')
+  })
+
+  test('ignores the placeholder title an agent shows before its first prompt', () => {
+    expect(agentTaskTitle('✳ Claude Code')).toBeNull()
+  })
+
+  test('ignores undecorated titles, which shells and editors set', () => {
+    expect(agentTaskTitle('vim notes.md')).toBeNull()
+    expect(agentTaskTitle('me@host: ~/repo')).toBeNull()
+  })
+
+  test('ignores empty, decoration-only and missing titles', () => {
+    expect(agentTaskTitle('✳ ')).toBeNull()
+    expect(agentTaskTitle('')).toBeNull()
+    expect(agentTaskTitle(null)).toBeNull()
+    expect(agentTaskTitle(undefined)).toBeNull()
   })
 })
