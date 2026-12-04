@@ -34,6 +34,7 @@ import {
   type MediaPayload,
   type RepoRef,
   type ExternalChangePayload,
+  type FileLinkTarget,
   type SearchHit,
   type TerminalDataPayload,
   type TerminalExitPayload,
@@ -217,6 +218,15 @@ const api = {
       ipcRenderer.on(IPC.system.focusTerminal, listener)
       return () => ipcRenderer.off(IPC.system.focusTerminal, listener)
     },
+  },
+  fileLinks: {
+    resolve: (
+      terminalId: TerminalId,
+      cwd: string | null,
+      paths: string[]
+    ): Promise<(FileLinkTarget | null)[]> =>
+      ipcRenderer.invoke(IPC.fileLinks.resolve, terminalId, cwd, paths),
+    reveal: (absPath: string): Promise<void> => ipcRenderer.invoke(IPC.fileLinks.reveal, absPath),
   },
   updater: {
     getStatus: (): Promise<UpdateStatus> => ipcRenderer.invoke(IPC.update.getStatus),

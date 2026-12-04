@@ -7,6 +7,7 @@ import { registerTerminalIpc } from './ipc/terminal'
 import { notifyForActivity, registerSystemIpc, setMainWindow } from './ipc/system'
 import { registerDialogIpc } from './ipc/dialog'
 import { registerFsIpc } from './ipc/fs'
+import { registerFileLinksIpc } from './ipc/file-links'
 import { registerGitIpc } from './ipc/git'
 import { registerGitHubIpc } from './ipc/github'
 import { registerBridgeIpc } from './ipc/bridge'
@@ -125,6 +126,7 @@ app.whenReady().then(async () => {
   ptyManager.setNotifyHook(notifyForActivity)
   registerDialogIpc()
   registerFsIpc()
+  registerFileLinksIpc()
   registerGitIpc()
   registerGitHubIpc()
   registerAgentIpc(ptyManager, () => mainWindow)

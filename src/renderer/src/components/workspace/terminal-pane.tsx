@@ -3,6 +3,8 @@ import { Terminal } from '@xterm/xterm'
 import { FitAddon } from '@xterm/addon-fit'
 import { WebLinksAddon } from '@xterm/addon-web-links'
 import { useTheme } from '@renderer/lib/theme'
+import { tabKey, useWorkspace } from '@renderer/state/store'
+import { createFileLinkProvider } from './file-link-provider'
 
 // POSIX single-quote shell escape — works for paths with spaces, ampersands,
 // parentheses, etc. Embedded single quotes are bridged with `'\''`.
@@ -84,6 +86,8 @@ export function TerminalPane({ terminalId, active, onBell }: Props) {
   const fitRef = useRef<FitAddon | null>(null)
   const initRef = useRef(false)
   const bellRef = useRef<typeof onBell>(onBell)
+  // The shell's working directory, as last reported by OSC 697 on preexec.
+  const cwdRef = useRef<string | null>(null)
   bellRef.current = onBell
 
   useEffect(() => {
@@ -113,6 +117,22 @@ export function TerminalPane({ terminalId, active, onBell }: Props) {
         const mod = event.metaKey || event.ctrlKey
         if (!mod) return
         void window.api.system.openExternal(uri)
+      })
+    )
+    // Local paths (`src/a.ts:12:3`, `~/notes.md`, `file://…`): ⌘/Ctrl-click
+    // opens a project file in the editor at that position, or shows anything
+    // else in the OS file manager. Relative paths resolve against the shell's
+    // cwd from the last OSC 697 report, else the project root.
+    const fileLinkDisposable = term.registerLinkProvider(
+      createFileLinkProvider(term, {
+        getCwd: () => cwdRef.current,
+        resolve: (paths, cwd) => window.api.fileLinks.resolve(terminalId, cwd, paths),
+        openProjectFile: (projectId, path, line, column) => {
+          const { openFile, revealPosition } = useWorkspace.getState()
+          openFile({ projectId, path })
+          if (line) revealPosition(line, column, tabKey({ projectId, path }))
+        },
+        reveal: (absPath) => void window.api.fileLinks.reveal(absPath),
       })
     )
 
@@ -235,6 +255,7 @@ export function TerminalPane({ terminalId, active, onBell }: Props) {
       try {
         const command = decodeB64(parts[1] ?? '')
         const cwd = decodeB64(parts[2] ?? '')
+        if (cwd) cwdRef.current = cwd
         if (command.trim()) {
           void window.api.terminals.setRunningCommand(terminalId, { command, cwd })
         }
@@ -258,6 +279,7 @@ export function TerminalPane({ terminalId, active, onBell }: Props) {
       bellDisposable.dispose()
       osc52Disposable.dispose()
       osc697Disposable.dispose()
+      fileLinkDisposable.dispose()
       osc133Disposable.dispose()
       ro.disconnect()
       window.removeEventListener('resize', onResize)

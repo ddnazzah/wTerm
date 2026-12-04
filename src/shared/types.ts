@@ -308,6 +308,15 @@ export type RunningCommandPayload = {
   agent: { command: string; cwd: string } | null
 }
 
+/**
+ * Where a path printed in a terminal points, once main has checked the disk:
+ * a file inside the terminal's project (opened in the editor), or anything
+ * else — a file elsewhere or a directory — shown in the OS file manager.
+ */
+export type FileLinkTarget =
+  | { kind: 'project'; projectId: ProjectId; relPath: string }
+  | { kind: 'external'; absPath: string }
+
 export type ActivityStatus = 'idle' | 'busy' | 'attention'
 /**
  * Why a session is asking for the user. Only a first-party agent hook can tell
@@ -411,6 +420,11 @@ export const IPC = {
     openExternal: 'system:open-external',
     version: 'system:version',
     setZoom: 'system:set-zoom',
+  },
+  /** Clickable file paths in terminal output (see main/ipc/file-links). */
+  fileLinks: {
+    resolve: 'file-links:resolve',
+    reveal: 'file-links:reveal',
   },
   /** Full-state push from main to renderer, fired after bridge-originated mutations. */
   state: {
