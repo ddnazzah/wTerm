@@ -486,9 +486,7 @@ function setupTerminal(): void {
   term.loadAddon(fit)
   term.open(wrap)
   syncSize()
-  setupTouchScroll(term, (data) => {
-    if (ui.currentTermId) send({ type: 'input', id: ui.currentTermId, data })
-  })
+  setupTouchScroll(term)
 
   term.onData((data) => {
     let out = data

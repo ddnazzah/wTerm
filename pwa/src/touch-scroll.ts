@@ -7,15 +7,22 @@ import type { Terminal } from '@xterm/xterm'
 // ourselves. The terminal area must have `touch-action: none` in CSS, otherwise
 // the browser claims the gesture for page panning before these handlers run.
 
-/**
- * Make one-finger vertical drags scroll the terminal.
- * @param sendInput sends raw bytes to the PTY (used for alt-screen apps).
- */
-export function setupTouchScroll(t: Terminal, sendInput: (data: string) => void): void {
+/** Most wheel steps one touchmove may send, so a fast fling can't flood the PTY. */
+const MAX_WHEEL_STEPS = 40
+
+/** The slice of xterm's Terminal that scrolling reads. */
+export interface ScrollTarget {
+  buffer: { active: { type: 'normal' | 'alternate' } }
+  scrollLines(amount: number): void
+}
+
+/** Make one-finger vertical drags scroll the terminal. */
+export function setupTouchScroll(t: Terminal): void {
   const el = t.element
   if (!el) return
 
   let lastY = 0
+  let lastX = 0
   let startY = 0
   let accum = 0
   let active = false
@@ -38,6 +45,7 @@ export function setupTouchScroll(t: Terminal, sendInput: (data: string) => void)
       active = true
       scrolling = false
       startY = lastY = e.touches[0].clientY
+      lastX = e.touches[0].clientX
       accum = 0
     },
     { passive: true }
@@ -62,7 +70,7 @@ export function setupTouchScroll(t: Terminal, sendInput: (data: string) => void)
       const lines = Math.trunc(accum / ch)
       if (lines !== 0) {
         accum -= lines * ch
-        scrollByLines(t, lines, sendInput)
+        scrollByLines(t, lines, (direction) => dispatchWheel(el, direction, lastX, lastY))
       }
     },
     { passive: false }
@@ -88,13 +96,39 @@ export function setupTouchScroll(t: Terminal, sendInput: (data: string) => void)
   )
 }
 
-function scrollByLines(t: Terminal, lines: number, sendInput: (data: string) => void): void {
-  if (t.buffer.active.type === 'alternate') {
-    // Alt-screen apps (vim, less, man, htop) have no scrollback — forward the
-    // swipe as arrow keys so the app itself scrolls.
-    const n = Math.min(Math.abs(lines), 40)
-    sendInput((lines > 0 ? '\x1b[B' : '\x1b[A').repeat(n))
-  } else {
+/**
+ * Synthesize one wheel notch on the terminal element. xterm handles it exactly
+ * as a desktop wheel: an app with mouse reporting on (Claude Code) gets a wheel
+ * report in whatever encoding it asked for, and an alt-screen app without it
+ * (less, vim) gets the arrow key xterm sends for wheels there.
+ */
+function dispatchWheel(el: HTMLElement, direction: 1 | -1, clientX: number, clientY: number): void {
+  el.dispatchEvent(
+    new WheelEvent('wheel', {
+      deltaY: direction,
+      deltaMode: WheelEvent.DOM_DELTA_LINE,
+      clientX,
+      clientY,
+      bubbles: true,
+      cancelable: true,
+    })
+  )
+}
+
+/**
+ * Scroll by whole lines: the normal screen scrolls its own scrollback; an
+ * alt-screen app has none, so it gets wheel steps and scrolls itself. Never
+ * raw arrow keys — those are prompt history to an agent like Claude Code.
+ */
+export function scrollByLines(
+  t: ScrollTarget,
+  lines: number,
+  wheel: (direction: 1 | -1) => void
+): void {
+  if (t.buffer.active.type !== 'alternate') {
     t.scrollLines(lines)
+    return
   }
+  const steps = Math.min(Math.abs(lines), MAX_WHEEL_STEPS)
+  for (let i = 0; i < steps; i++) wheel(lines > 0 ? 1 : -1)
 }
