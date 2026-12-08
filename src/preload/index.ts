@@ -112,6 +112,8 @@ const api = {
       ipcRenderer.on(IPC.terminals.activity, listener)
       return () => ipcRenderer.off(IPC.terminals.activity, listener)
     },
+    activitySnapshot: (): Promise<SessionActivityPayload[]> =>
+      ipcRenderer.invoke(IPC.terminals.activitySnapshot),
     setFocused: (payload: SetFocusedPayload): void => {
       ipcRenderer.send(IPC.terminals.setFocused, payload)
     },

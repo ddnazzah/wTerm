@@ -397,6 +397,8 @@ export const IPC = {
     setActive: 'terminals:set-active',
     runningCommand: 'terminals:running-command',
     activity: 'terminals:activity',
+    /** Every live session's current activity, to seed a reloaded window. */
+    activitySnapshot: 'terminals:activity-snapshot',
     setFocused: 'terminals:set-focused',
   },
   agent: {

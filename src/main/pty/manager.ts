@@ -76,6 +76,18 @@ export interface PtySink {
   onActivity?(p: SessionActivityPayload): void
 }
 
+function toActivityPayload(id: TerminalId, a: SessionActivity): SessionActivityPayload {
+  return {
+    id,
+    status: a.status,
+    title: a.title,
+    exitCode: a.lastExitCode,
+    reason: a.reason,
+    detail: a.detail,
+    changedAt: a.changedAt,
+  }
+}
+
 export class PtyManager {
   private window: BrowserWindow | null = null
   private entries = new Map<TerminalId, PtyEntry>()
@@ -265,17 +277,17 @@ export class PtyManager {
     if (next !== prev) this.onActivityChange(id, prev, next)
   }
 
+  /**
+   * Current activity of every live session. A reloaded window starts with no
+   * titles or status and live events only fire on change, so it seeds from this.
+   */
+  activitySnapshot(): SessionActivityPayload[] {
+    return [...this.activity].map(([id, activity]) => toActivityPayload(id, activity))
+  }
+
   private onActivityChange(id: TerminalId, prev: SessionActivity, next: SessionActivity): void {
     this.activity.set(id, next)
-    const payload: SessionActivityPayload = {
-      id,
-      status: next.status,
-      title: next.title,
-      exitCode: next.lastExitCode,
-      reason: next.reason,
-      detail: next.detail,
-      changedAt: next.changedAt,
-    }
+    const payload = toActivityPayload(id, next)
     this.window?.webContents.send(IPC.terminals.activity, payload)
     for (const sink of this.sinks) sink.onActivity?.(payload)
     this.notifyHook?.(id, prev, next)

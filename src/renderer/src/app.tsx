@@ -25,7 +25,13 @@ import { useGithub } from './state/github'
 import { BOARD_TAB_PATH, NOTES_TAB_PATH, TODOS_TAB_PATH } from '@renderer/lib/tab-uri'
 import { cleanTitle } from '@shared/terminal-title'
 import { useAutopilot } from '@renderer/state/autopilot'
-import { HOME_PROJECT_ID, type ActivityStatus, type Project, type TerminalRecord } from '@shared/types'
+import {
+  HOME_PROJECT_ID,
+  type ActivityStatus,
+  type Project,
+  type SessionActivityPayload,
+  type TerminalRecord,
+} from '@shared/types'
 
 export default function App() {
   const { projects, selectedProject, addProject } = useProjects()
@@ -127,7 +133,7 @@ export default function App() {
   // backgrounded session unread when it needs input or finishes a command.
   const lastActivityStatusRef = useRef<Record<string, ActivityStatus>>({})
   useEffect(() => {
-    return window.api.terminals.onActivity((p) => {
+    const applyActivity = (p: SessionActivityPayload): void => {
       const s = useWorkspace.getState()
       // setTerminalBusy(true) also clears attention, so set busy first.
       s.setTerminalBusy(p.id, p.status === 'busy')
@@ -146,7 +152,12 @@ export default function App() {
       if (visible) return
       const worthMarking = p.status === 'attention' || (prev === 'busy' && p.status === 'idle')
       if (worthMarking) s.bumpUnread(p.id)
-    })
+    }
+    const unsubscribe = window.api.terminals.onActivity(applyActivity)
+    // Live events only fire on change, so a reloaded window would show no
+    // titles or status until each agent next changes. Seed from main instead.
+    void window.api.terminals.activitySnapshot().then((all) => all.forEach(applyActivity))
+    return unsubscribe
   }, [])
 
   // Report the on-screen session (and window focus) to main so it can suppress
