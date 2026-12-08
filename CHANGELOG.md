@@ -1,5 +1,25 @@
 # Changelog
 
+## 0.9.2
+
+### Added
+
+- **Clickable file paths in the terminal**: ⌘/Ctrl-click a path in terminal output
+  (`src/app.ts:12:3`, `~/notes.md`, `file://…`) to open it. Project files open in
+  the editor at that line; anything else is shown in Finder. Only paths that exist
+  are underlined, and relative paths resolve from the shell's current folder.
+
+### Fixed
+
+- **Task names survive a restart**: a tab running Claude keeps its task name after
+  wTerm restarts, instead of showing "Claude Code" or "Terminal N" until the next
+  prompt. Names you set by hand are never overwritten.
+- **Tab names after reloading the window**: reloading the window brings back each
+  tab's task name and busy/needs-you dot right away, instead of leaving them blank
+  until the agent next changes something.
+- **Scrolling on the phone**: swiping in a Claude session on the mobile bridge now
+  scrolls its output instead of cycling through prompt history.
+
 ## 0.9.1
 
 ### Changed
