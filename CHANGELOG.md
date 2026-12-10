@@ -1,5 +1,17 @@
 # Changelog
 
+## 0.9.5
+
+### Fixed
+
+- **High CPU in multi-repo projects**: with the file explorer open on a project
+  folder holding many large repositories, wTerm no longer re-scans every repository
+  every few seconds. It now re-checks a repository only after one of its files
+  changes, so an idle project costs nothing.
+- **Left-over `index.lock` files**: wTerm's background status checks no longer take
+  git's index lock, so they can't block your own git commands or leave a stale lock
+  behind.
+
 ## 0.9.4
 
 ### Fixed
