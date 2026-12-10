@@ -5,6 +5,7 @@ import type { SearchHit } from '@shared/types'
 import type { GitFileStatusMap, RepoRef } from '@shared/types'
 import { discoverRepos } from './discover'
 import { getFileStatus, getGitInfo } from './local'
+import { RepoStatusCache } from './status-cache'
 
 /**
  * Merge per-repo status maps into one project-root-relative map.
@@ -52,10 +53,12 @@ const statusRunsInFlight = new Map<string, Promise<GitFileStatusMap>>()
 /**
  * Aggregate `git status` across every repo in the project folder.
  *
- * Callers poll this on a timer. A run that outlasts the poll interval (many
- * repos, or large ones) is shared with the callers that arrive meanwhile
- * instead of starting another set of git processes on top of it — otherwise
- * each tick adds one process per repo and they accumulate without bound.
+ * Callers poll this on a timer, so two things keep it cheap. A repo's status
+ * is only re-read after something in that repo changed on disk (see
+ * {@link RepoStatusCache}). And a run that outlasts the poll interval is shared
+ * with the callers that arrive meanwhile instead of starting another set of git
+ * processes on top of it — otherwise each tick adds one process per repo and
+ * they accumulate without bound.
  */
 export function getWorkspaceFileStatus(projectPath: string): Promise<GitFileStatusMap> {
   const running = statusRunsInFlight.get(projectPath)
@@ -68,12 +71,24 @@ export function getWorkspaceFileStatus(projectPath: string): Promise<GitFileStat
   return run
 }
 
+/** Per project: each repo's last status, kept until something in it changes. */
+const statusCaches = new Map<string, RepoStatusCache>()
+
+function statusCacheFor(projectPath: string): RepoStatusCache {
+  const existing = statusCaches.get(projectPath)
+  if (existing) return existing
+  const created = new RepoStatusCache(projectPath)
+  statusCaches.set(projectPath, created)
+  return created
+}
+
 async function readWorkspaceFileStatus(projectPath: string): Promise<GitFileStatusMap> {
   const repos = await listRepos(projectPath)
+  const cache = statusCacheFor(projectPath)
   const maps = await Promise.all(
     repos.map(async (r) => ({
       rel: r.rel,
-      map: await getFileStatus(join(projectPath, r.rel)),
+      map: await cache.read(r.rel, () => getFileStatus(join(projectPath, r.rel))),
     }))
   )
   return mergeStatusMaps(maps)

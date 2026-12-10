@@ -16,7 +16,11 @@ async function run(cmd: string, args: string[], cwd: string): Promise<RunResult>
   return new Promise((resolveP) => {
     const child = spawn(cmd, args, {
       cwd,
-      env: { ...process.env, LANG: 'C', LC_ALL: 'C' },
+      // GIT_OPTIONAL_LOCKS=0: read-only commands such as `git status` otherwise
+      // take index.lock to save refreshed stat data. Run from a background poll,
+      // that blocks the user's own git commands and leaves the lock behind if
+      // the process is killed. Commands that must write still lock as usual.
+      env: { ...process.env, LANG: 'C', LC_ALL: 'C', GIT_OPTIONAL_LOCKS: '0' },
     })
     let stdout = ''
     let stderr = ''

@@ -1,4 +1,7 @@
-import { beforeEach, describe, expect, it, vi } from 'vitest'
+import { promises as fs } from 'node:fs'
+import { tmpdir } from 'node:os'
+import { join } from 'node:path'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import type { GitFileStatusMap } from '@shared/types'
 
 // Kept apart from workspace.test.ts: these tests replace the git layer to hold
@@ -10,6 +13,8 @@ import { discoverRepos } from './discover'
 import { getFileStatus } from './local'
 import { getWorkspaceFileStatus } from './workspace'
 
+// Neither path exists on disk, so they cannot be watched for changes and every
+// status run goes to git — which is what the in-flight tests below rely on.
 const PROJECT = '/projects/multi'
 const OTHER_PROJECT = '/projects/other'
 const REPOS = [
@@ -89,5 +94,61 @@ describe('getWorkspaceFileStatus', () => {
       'api/a.ts': 'modified',
       'web/a.ts': 'modified',
     })
+  })
+})
+
+describe('getWorkspaceFileStatus on a project folder that can be watched', () => {
+  let project = ''
+
+  beforeEach(async () => {
+    // realpath: macOS reports events against /private/var, not the /var symlink
+    project = await fs.realpath(await fs.mkdtemp(join(tmpdir(), 'wterm-status-')))
+    await Promise.all(REPOS.map((repo) => fs.mkdir(join(project, repo.rel))))
+    vi.mocked(discoverRepos).mockReset().mockResolvedValue(REPOS)
+    vi.mocked(getFileStatus).mockReset().mockResolvedValue({ 'a.ts': 'modified' })
+  })
+
+  afterEach(async () => {
+    await fs.rm(project, { recursive: true, force: true })
+  })
+
+  /**
+   * Poll until a poll is answered without running git, and return its result.
+   * The OS can deliver the events for the folders created in setup a little
+   * after the first poll, which costs an extra run before things go quiet.
+   */
+  async function pollUntilAnsweredFromMemory(): Promise<GitFileStatusMap> {
+    return vi.waitFor(
+      async () => {
+        vi.mocked(getFileStatus).mockClear()
+        const status = await getWorkspaceFileStatus(project)
+        expect(getFileStatus).not.toHaveBeenCalled()
+        return status
+      },
+      { timeout: 5000, interval: 50 }
+    )
+  }
+
+  it('answers a repeat poll without running git once nothing is changing', async () => {
+    const fromGit = await getWorkspaceFileStatus(project)
+    expect(fromGit).toEqual({ 'api/a.ts': 'modified', 'web/a.ts': 'modified' })
+
+    expect(await pollUntilAnsweredFromMemory()).toEqual(fromGit)
+  })
+
+  // That a change in one repo leaves the others untouched is covered in
+  // status-cache.test.ts, where events are delivered deterministically.
+  it('runs git again for a repo after one of its files changes', async () => {
+    await pollUntilAnsweredFromMemory()
+
+    await fs.writeFile(join(project, 'web', 'b.ts'), 'new file')
+
+    await vi.waitFor(
+      async () => {
+        await getWorkspaceFileStatus(project)
+        expect(getFileStatus).toHaveBeenCalledWith(join(project, 'web'))
+      },
+      { timeout: 5000, interval: 50 }
+    )
   })
 })
