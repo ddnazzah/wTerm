@@ -1,5 +1,14 @@
 # Changelog
 
+## 0.9.4
+
+### Fixed
+
+- **Runaway git processes in multi-repo projects**: a project folder holding many
+  large repositories no longer piles up hundreds of background `git status`
+  processes until the machine runs out of memory. The file explorer now waits for
+  a status check to finish before starting the next one.
+
 ## 0.9.3
 
 ### Fixed

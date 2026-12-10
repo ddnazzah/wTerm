@@ -1,6 +1,6 @@
 {
   "name": "wterm",
-  "version": "0.9.3",
+  "version": "0.9.4",
   "private": true,
   "description": "Multi-project, multi-terminal workspace IDE",
   "main": "./out/main/index.js",
