@@ -118,3 +118,36 @@ describe('ScreenMirror', () => {
     expect((await render(snapshot, NARROW)).join('\n')).toContain('kept')
   })
 })
+
+describe('ScreenMirror under a busy PTY', () => {
+  // node-pty delivers hundreds of thousands of small chunks a second for output
+  // like `seq 1 2000000`. If the mirror handles each chunk in its own turn of
+  // the event loop it falls behind, and every queued chunk stays in main's heap
+  // until it is parsed — memory grows for as long as the output runs.
+  const CHUNKS = 4000
+  const CHUNK = '\x1b[2K\x1b[1G⠋ Working on the task\r\n'.repeat(10)
+  /** Before the fix this took ~5.5s (1.4ms per chunk); batched it is ~0.1s. */
+  const BUDGET_MS = 1500
+
+  test('parses a burst of small chunks in batches, not one event-loop turn each', async () => {
+    const mirror = new ScreenMirror(120, 40)
+    const started = Date.now()
+
+    for (let i = 0; i < CHUNKS; i++) mirror.write(CHUNK)
+    await mirror.snapshot(120, 40)
+
+    const elapsed = Date.now() - started
+    mirror.dispose()
+    expect(elapsed, `drained ${CHUNKS} chunks in ${elapsed}ms`).toBeLessThan(BUDGET_MS)
+  })
+
+  test('a snapshot after a burst still holds the last chunk written', async () => {
+    const mirror = new ScreenMirror(80, 24)
+    for (let i = 0; i < CHUNKS; i++) mirror.write(`line ${i}\r\n`)
+
+    const lines = await render(await mirror.snapshot(80, 24), 80)
+
+    mirror.dispose()
+    expect(lines.at(-1)).toBe(`line ${CHUNKS - 1}`)
+  })
+})

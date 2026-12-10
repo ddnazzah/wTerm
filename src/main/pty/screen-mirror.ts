@@ -24,11 +24,6 @@ const SCROLLBACK = 5000
 export class ScreenMirror {
   private readonly term: Terminal
   private readonly serializer: SerializeAddon
-  /**
-   * xterm parses writes asynchronously, so a snapshot taken right after a write
-   * can miss it. Chaining keeps order and gives `snapshot` something to await.
-   */
-  private drained: Promise<void> = Promise.resolve()
 
   constructor(cols: number, rows: number) {
     this.term = new Terminal({ cols, rows, scrollback: SCROLLBACK, allowProposedApi: true })
@@ -36,13 +31,18 @@ export class ScreenMirror {
     this.term.loadAddon(this.serializer)
   }
 
+  /**
+   * Hand the chunk straight to xterm. Its write buffer keeps order and parses
+   * many chunks per tick; waiting for each chunk's callback before sending the
+   * next one capped a session at ~700 chunks/s and left the backlog in the heap.
+   */
   write(data: string): void {
-    this.drained = this.drained.then(
-      () =>
-        new Promise<void>((resolve) => {
-          this.term.write(data, resolve)
-        })
-    )
+    this.term.write(data)
+  }
+
+  /** Resolves once every chunk written so far has been parsed. */
+  private drained(): Promise<void> {
+    return new Promise((resolve) => this.term.write('', resolve))
   }
 
   /** Follow the PTY, so the mirror always holds what the program actually drew. */
@@ -58,7 +58,7 @@ export class ScreenMirror {
    * buffer, so the client receives history already laid out for its width.
    */
   async snapshot(cols: number, rows: number): Promise<string> {
-    await this.drained
+    await this.drained()
     this.resize(cols, rows)
     return this.serializer.serialize({ scrollback: SCROLLBACK })
   }
