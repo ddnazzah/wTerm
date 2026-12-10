@@ -46,8 +46,29 @@ export async function listRepos(projectPath: string): Promise<RepoRef[]> {
   return info.isRepo ? [{ rel: '', name: basename(projectPath) }] : []
 }
 
-/** Aggregate `git status` across every repo in the project folder. */
-export async function getWorkspaceFileStatus(projectPath: string): Promise<GitFileStatusMap> {
+/** Status runs still in progress, keyed by project path. */
+const statusRunsInFlight = new Map<string, Promise<GitFileStatusMap>>()
+
+/**
+ * Aggregate `git status` across every repo in the project folder.
+ *
+ * Callers poll this on a timer. A run that outlasts the poll interval (many
+ * repos, or large ones) is shared with the callers that arrive meanwhile
+ * instead of starting another set of git processes on top of it — otherwise
+ * each tick adds one process per repo and they accumulate without bound.
+ */
+export function getWorkspaceFileStatus(projectPath: string): Promise<GitFileStatusMap> {
+  const running = statusRunsInFlight.get(projectPath)
+  if (running) return running
+
+  const run = readWorkspaceFileStatus(projectPath).finally(() => {
+    statusRunsInFlight.delete(projectPath)
+  })
+  statusRunsInFlight.set(projectPath, run)
+  return run
+}
+
+async function readWorkspaceFileStatus(projectPath: string): Promise<GitFileStatusMap> {
   const repos = await listRepos(projectPath)
   const maps = await Promise.all(
     repos.map(async (r) => ({
