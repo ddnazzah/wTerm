@@ -1,5 +1,14 @@
 # Changelog
 
+## 0.9.3
+
+### Fixed
+
+- **Memory overshoot with busy terminals**: heavy terminal output (builds, long
+  logs, agents streaming) no longer makes wTerm's memory climb. The background copy
+  of each terminal used to fall behind fast output and hold the backlog in memory;
+  it now keeps up (about 50× faster on bursts of small writes).
+
 ## 0.9.2
 
 ### Added
