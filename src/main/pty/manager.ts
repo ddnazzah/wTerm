@@ -41,6 +41,13 @@ interface PtyEntry {
   mirror: ScreenMirror
   /** Command to inject once, at the first prompt (or fallback); null once sent. */
   startupCommand: string | null
+  /**
+   * True while the startup command waits for the tab to be opened (see
+   * {@link PtyManager.wake}) instead of running as soon as the shell is ready.
+   */
+  startupHeld: boolean
+  /** True once the shell has reached its first prompt (or the fallback elapsed). */
+  shellReady: boolean
   /** Fallback injection timer for shells without integration; null once armed off. */
   injectFallback: NodeJS.Timeout | null
   /** Per-session activity detection fed from the raw PTY stream. */
@@ -140,6 +147,12 @@ export class PtyManager {
     cols?: number
     rows?: number
     startupCommand?: string
+    /**
+     * Hold the startup command until the tab is first opened ({@link wake}).
+     * Restored agent tabs use this: an agent is hundreds of MB, so a dozen
+     * saved tabs must not all relaunch theirs just because the app started.
+     */
+    deferStartup?: boolean
   }): void {
     if (this.entries.has(opts.id)) return
 
@@ -195,6 +208,8 @@ export class PtyManager {
       flushTimer: null,
       mirror: new ScreenMirror(cols, rows),
       startupCommand,
+      startupHeld: opts.deferStartup === true && startupCommand !== null,
+      shellReady: false,
       injectFallback: null,
       parser: new OscParser(),
       machine: new ActivityMachine(),
@@ -219,7 +234,7 @@ export class PtyManager {
           // First 133;D = precmd before the first prompt: the rc has loaded and
           // the shell is about to draw its prompt — inject the startup command
           // now, so it can't race a slow rc the way a fixed delay would.
-          if (ev.kind === 'commandEnd') this.injectStartup(entry)
+          if (ev.kind === 'commandEnd') this.onShellReady(entry)
           const prev = entry.machine.current
           const next = entry.machine.apply(ev, Date.now())
           if (next !== prev) this.onActivityChange(entry.id, prev, next)
@@ -230,7 +245,7 @@ export class PtyManager {
       // Fallback for shells without integration (no 133;D will ever arrive):
       // inject a while after the first output.
       if (entry.startupCommand !== null && entry.injectFallback === null) {
-        entry.injectFallback = setTimeout(() => this.injectStartup(entry), INJECT_FALLBACK_MS)
+        entry.injectFallback = setTimeout(() => this.onShellReady(entry), INJECT_FALLBACK_MS)
       }
     })
 
@@ -246,6 +261,31 @@ export class PtyManager {
       const payload: TerminalExitPayload = { id: opts.id, exitCode, signal }
       this.emitExit(payload)
     })
+  }
+
+  /** The shell can take input now: run the startup command unless it is held. */
+  private onShellReady(entry: PtyEntry): void {
+    entry.shellReady = true
+    if (!entry.startupHeld) this.injectStartup(entry)
+  }
+
+  /**
+   * The tab is being looked at (desktop pane shown, or a phone attached): run
+   * the startup command it was holding back. Does nothing for a tab that has
+   * none, has already run it, or does not exist.
+   */
+  wake(id: TerminalId): void {
+    const entry = this.entries.get(id)
+    if (!entry || !entry.startupHeld) return
+    entry.startupHeld = false
+    // not ready yet: the first prompt (or the fallback) will run it
+    if (entry.shellReady) this.injectStartup(entry)
+  }
+
+  /** True while the tab is a plain shell still holding back its startup command. */
+  isDormant(id: TerminalId): boolean {
+    const entry = this.entries.get(id)
+    return entry !== undefined && entry.startupHeld && entry.startupCommand !== null
   }
 
   /** Send the pending startup command to the shell, exactly once. */

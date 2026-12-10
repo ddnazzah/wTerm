@@ -91,6 +91,7 @@ const api = {
     setActive: (projectId: ProjectId, id: TerminalId | null): void => {
       ipcRenderer.send(IPC.terminals.setActive, projectId, id)
     },
+    wake: (id: TerminalId): Promise<void> => ipcRenderer.invoke(IPC.terminals.wake, id),
     setRunningCommand: (
       id: TerminalId,
       agent: { command: string; cwd: string } | null

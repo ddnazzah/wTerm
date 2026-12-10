@@ -2,6 +2,10 @@
 // call per persisted tab out. Every tab gets exactly one create — a tab that
 // can't resume its agent comes back as a plain shell in its folder, never as a
 // dead pane with no PTY behind it.
+//
+// Agent tabs come back deferred: the shell starts now, the agent's resume
+// command runs when the tab is first opened. A dozen saved agents relaunching
+// together at startup costs gigabytes for tabs that may never be looked at.
 
 import type { CreateTerminalOptions, Project, TerminalRecord } from '@shared/types'
 import {
@@ -65,6 +69,7 @@ function planTerminal(
       cwd: terminal.resumeCwd ?? base.cwd,
       resumeSessionId: terminal.claudeSessionId,
       startupCommand: buildResumeCommand(flagsSource, terminal.claudeSessionId),
+      deferStartup: true,
     }
   }
 
@@ -80,6 +85,7 @@ function planTerminal(
         ...base,
         cwd: terminal.resumeCwd ?? base.cwd,
         startupCommand: buildAgentResumeCommand(terminal.agent.command, rule.resume, sessionId),
+        deferStartup: true,
       }
     }
   }

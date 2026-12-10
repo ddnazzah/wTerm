@@ -290,6 +290,14 @@ export function TerminalPane({ terminalId, active, onBell }: Props) {
     }
   }, [terminalId])
 
+  // A restored agent tab starts as a plain shell and holds its resume command
+  // until the tab is first shown. Safe to repeat: main ignores a tab that is
+  // holding nothing. The tab's create is always sent before this effect can
+  // run (see hooks/use-projects.ts), so main already knows the terminal.
+  useEffect(() => {
+    if (active) void window.api.terminals.wake(terminalId)
+  }, [active, terminalId])
+
   useEffect(() => {
     if (!active) return
     requestAnimationFrame(() => {

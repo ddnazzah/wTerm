@@ -82,6 +82,7 @@ describe('planRestore', () => {
         cwd: undefined,
         resumeSessionId: 'owned-1',
         startupCommand: 'claude --dangerously-skip-permissions --resume owned-1',
+        deferStartup: true,
       },
     ])
   })
@@ -211,5 +212,40 @@ describe('planRestore', () => {
       SETTINGS
     )
     expect(plan.map((p) => p.id)).toEqual(['t1', 't2'])
+  })
+
+  it('defers a resumed Claude session until its tab is opened', () => {
+    const [plan] = planRestore(
+      [project([{ id: 't1', name: 'Tab', shell: '/bin/zsh', claudeSessionId: 'owned-1' }])],
+      SETTINGS
+    )
+    expect(plan).toMatchObject({ resumeSessionId: 'owned-1', deferStartup: true })
+  })
+
+  it('defers a relaunched agent until its tab is opened', () => {
+    const [plan] = planRestore(
+      [
+        project([
+          {
+            id: 't1',
+            name: 'Tab',
+            shell: '/bin/zsh',
+            agent: { command: 'aider --model x', cwd: PROJECT_PATH },
+          },
+        ]),
+      ],
+      SETTINGS
+    )
+    expect(plan.startupCommand).toBeTruthy()
+    expect(plan.deferStartup).toBe(true)
+  })
+
+  it('does not mark a plain shell as deferred — it has nothing to start', () => {
+    const [plan] = planRestore(
+      [project([{ id: 't1', name: 'Tab', shell: '/bin/zsh' }])],
+      SETTINGS
+    )
+    expect(plan.startupCommand).toBeUndefined()
+    expect(plan.deferStartup).toBeUndefined()
   })
 })

@@ -295,6 +295,12 @@ export interface CreateTerminalOptions {
    * and the record's {@link TerminalRecord.claudeSessionId} is preserved.
    */
   resumeSessionId?: string
+  /**
+   * Create the shell now but hold {@link startupCommand} until the tab is first
+   * opened. Set on the restore path for agent tabs, so restarting the app does
+   * not relaunch every saved agent at once.
+   */
+  deferStartup?: boolean
 }
 
 export type TerminalDataPayload = { id: TerminalId; data: string }
@@ -395,6 +401,8 @@ export const IPC = {
     data: 'terminals:data',
     exit: 'terminals:exit',
     setActive: 'terminals:set-active',
+    /** The tab is on screen: run a startup command it was holding back. */
+    wake: 'terminals:wake',
     runningCommand: 'terminals:running-command',
     activity: 'terminals:activity',
     /** Every live session's current activity, to seed a reloaded window. */

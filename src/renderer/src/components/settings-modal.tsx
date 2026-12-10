@@ -198,8 +198,9 @@ function TerminalPane() {
         onChange={(v) => updateAgentRestore({ enabled: v })}
       />
       <Hint>
-        When you quit, wTerm remembers the agent running in each terminal and re-runs it in the same
-        folder on the next launch (so it resumes, and your phone sees it too). Map a command to how
+        When you quit, wTerm remembers the agent running in each terminal. After the next launch it
+        re-runs it in the same folder the first time you open that tab, here or on your phone, so
+        tabs you don't open cost nothing. Map a command to how
         it resumes — one <code className="text-foreground/75">name = resume command</code> per line.
         Only listed agents are restored.
       </Hint>

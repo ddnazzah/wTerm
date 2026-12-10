@@ -88,6 +88,8 @@ export function createTerminal(
       startupCommand:
         opts.startupCommand ??
         (opts.resumeSessionId ? buildResumeCommand(undefined, opts.resumeSessionId) : undefined),
+      // arrives over IPC untyped; only a literal true defers
+      deferStartup: opts.deferStartup === true,
     })
     return record
   }
@@ -175,6 +177,12 @@ export function registerTerminalIpc(pty: PtyManager): void {
     return pty.attach(id)
   })
 
+  // `handle`, like create: the renderer sends a restored tab's create before
+  // its pane can report being shown, and one channel style keeps that order.
+  ipcMain.handle(IPC.terminals.wake, (_e, id: string): void => {
+    pty.wake(id)
+  })
+
   ipcMain.handle(IPC.terminals.write, (_e, id: string, data: string): void => {
     pty.write(id, data)
   })
@@ -210,6 +218,11 @@ export function registerTerminalIpc(pty: PtyManager): void {
   ipcMain.on(
     IPC.terminals.runningCommand,
     (_e, id: TerminalId, agent: { command: string; cwd: string } | null) => {
+      // A restored tab that has not been opened yet sits at a prompt only
+      // because its agent has not been relaunched. That is not the agent
+      // ending: forgetting it here would lose the tab's agent for good if the
+      // app quit before anyone opened it.
+      if (!agent && pty.isDormant(id)) return
       for (const project of getState().projects) {
         const t = project.terminals.find((x) => x.id === id)
         if (!t) continue

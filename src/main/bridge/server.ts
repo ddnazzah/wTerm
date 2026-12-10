@@ -354,6 +354,9 @@ export class MobileBridge {
           this.pty.resize(msg.id, msg.cols, msg.rows, 'bridge')
         }
         const size = this.pty.currentSize(msg.id)
+        // A restored agent tab holds its resume command until someone opens it;
+        // a phone opening it counts.
+        this.pty.wake(msg.id)
         // Snapshot BEFORE subscribing so flushed-pending bytes go to existing
         // consumers and every byte after the snapshot arrives once via the sink.
         const snapshot = await this.pty.snapshotForBridge(msg.id, size.cols, size.rows)
