@@ -1,5 +1,15 @@
 # Changelog
 
+## 0.9.6
+
+### Changed
+
+- **Saved agents start when you open their tab**: after a restart, a tab that was
+  running an agent comes back as a plain shell and re-runs the agent the first time
+  you open it, on the desktop or your phone. Before, every saved agent relaunched at
+  once on launch; with a dozen Claude tabs that was several GB of memory for
+  sessions nobody was looking at.
+
 ## 0.9.5
 
 ### Fixed
