@@ -107,9 +107,10 @@ export class PtyManager {
     this.notifyHook = hook
   }
 
-  /** Latest detected activity for a session, if any. */
+  /** Latest detected activity for a session as the UI should see it, if any. */
   activityFor(id: TerminalId): SessionActivity | undefined {
-    return this.activity.get(id)
+    const activity = this.activity.get(id)
+    return activity && this.shown(id, activity)
   }
 
   attachWindow(win: BrowserWindow): void {
@@ -326,15 +327,20 @@ export class PtyManager {
   }
 
   /**
-   * What the UI is told about a session. A restored tab that has not been
-   * opened is a plain shell standing in for its agent, and shells title their
-   * window too (oh-my-zsh writes `user@host:~/dir` at every prompt). That title
-   * would outrank the tab's saved task name in every label, so it is withheld
-   * until the tab is opened and the agent speaks for itself.
+   * A session's activity as the UI should see it. A restored tab that has not
+   * been opened is a plain shell standing in for its agent, and shells title
+   * their window too (oh-my-zsh writes `user@host:~/dir` at every prompt). That
+   * title would outrank the tab's saved task name in every label, so it is
+   * withheld until the tab is opened and the agent speaks for itself. Every
+   * way out of the manager goes through here: the live broadcast, the reload
+   * snapshot, and {@link activityFor}, which seeds a phone as it connects.
    */
+  private shown(id: TerminalId, activity: SessionActivity): SessionActivity {
+    return this.isDormant(id) ? { ...activity, title: null } : activity
+  }
+
   private payloadFor(id: TerminalId, activity: SessionActivity): SessionActivityPayload {
-    const payload = toActivityPayload(id, activity)
-    return this.isDormant(id) ? { ...payload, title: null } : payload
+    return toActivityPayload(id, this.shown(id, activity))
   }
 
   private onActivityChange(id: TerminalId, prev: SessionActivity, next: SessionActivity): void {

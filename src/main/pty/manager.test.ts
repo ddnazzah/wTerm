@@ -234,6 +234,17 @@ describe('PtyManager — the title of a restored tab that has not been opened', 
     expect(pty.activitySnapshot().map((p) => p.title)).toEqual([null])
   })
 
+  test('a phone that connects is not seeded with the waiting shell\'s title (bridge reads activityFor)', () => {
+    pty.create({ id: 't1', cwd: '/', startupCommand: RESUME, deferStartup: true })
+
+    ptys.get('t1')!.data(PROMPT_READY + setTitle(SHELL_TITLE))
+
+    expect(pty.activityFor('t1')).toMatchObject({ title: null })
+    pty.wake('t1')
+    ptys.get('t1')!.data(setTitle('✳ Fix login redirect'))
+    expect(pty.activityFor('t1')).toMatchObject({ title: '✳ Fix login redirect' })
+  })
+
   test('once the tab is opened, the agent\'s titles are broadcast again', () => {
     const seen = liveTitles()
     pty.create({ id: 't1', cwd: '/', startupCommand: RESUME, deferStartup: true })
