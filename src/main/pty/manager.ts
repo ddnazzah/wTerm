@@ -322,12 +322,24 @@ export class PtyManager {
    * titles or status and live events only fire on change, so it seeds from this.
    */
   activitySnapshot(): SessionActivityPayload[] {
-    return [...this.activity].map(([id, activity]) => toActivityPayload(id, activity))
+    return [...this.activity].map(([id, activity]) => this.payloadFor(id, activity))
+  }
+
+  /**
+   * What the UI is told about a session. A restored tab that has not been
+   * opened is a plain shell standing in for its agent, and shells title their
+   * window too (oh-my-zsh writes `user@host:~/dir` at every prompt). That title
+   * would outrank the tab's saved task name in every label, so it is withheld
+   * until the tab is opened and the agent speaks for itself.
+   */
+  private payloadFor(id: TerminalId, activity: SessionActivity): SessionActivityPayload {
+    const payload = toActivityPayload(id, activity)
+    return this.isDormant(id) ? { ...payload, title: null } : payload
   }
 
   private onActivityChange(id: TerminalId, prev: SessionActivity, next: SessionActivity): void {
     this.activity.set(id, next)
-    const payload = toActivityPayload(id, next)
+    const payload = this.payloadFor(id, next)
     this.window?.webContents.send(IPC.terminals.activity, payload)
     for (const sink of this.sinks) sink.onActivity?.(payload)
     this.notifyHook?.(id, prev, next)

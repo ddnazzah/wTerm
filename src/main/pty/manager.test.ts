@@ -198,3 +198,60 @@ describe('PtyManager startup command', () => {
     expect(pty.isDormant('held')).toBe(false)
   })
 })
+
+describe('PtyManager — the title of a restored tab that has not been opened', () => {
+  let pty: PtyManager
+  /** What oh-my-zsh titles the window at every prompt. */
+  const SHELL_TITLE = 'me@mac:~/Workspace/app'
+  const liveTitles = (): (string | null)[] => {
+    const seen: (string | null)[] = []
+    pty.addSink({ onActivity: (p) => seen.push(p.title) })
+    return seen
+  }
+
+  beforeEach(() => {
+    vi.useFakeTimers()
+    ptys.clear()
+    pty = new PtyManager()
+  })
+  afterEach(() => vi.useRealTimers())
+
+  test('the waiting shell\'s own title is not broadcast, so the saved task name stays the label', () => {
+    const seen = liveTitles()
+    pty.create({ id: 't1', cwd: '/', startupCommand: RESUME, deferStartup: true })
+
+    ptys.get('t1')!.data(PROMPT_READY + setTitle(SHELL_TITLE))
+
+    expect(seen.length).toBeGreaterThan(0)
+    expect(seen.every((title) => title === null)).toBe(true)
+  })
+
+  test('a reloaded window is not seeded with the waiting shell\'s title either', () => {
+    pty.create({ id: 't1', cwd: '/', startupCommand: RESUME, deferStartup: true })
+
+    ptys.get('t1')!.data(PROMPT_READY + setTitle(SHELL_TITLE))
+
+    expect(pty.activitySnapshot().map((p) => p.title)).toEqual([null])
+  })
+
+  test('once the tab is opened, the agent\'s titles are broadcast again', () => {
+    const seen = liveTitles()
+    pty.create({ id: 't1', cwd: '/', startupCommand: RESUME, deferStartup: true })
+    ptys.get('t1')!.data(PROMPT_READY + setTitle(SHELL_TITLE))
+
+    pty.wake('t1')
+    ptys.get('t1')!.data(setTitle('◐ Fix login redirect'))
+
+    expect(seen.at(-1)).toBe('◐ Fix login redirect')
+    expect(pty.activitySnapshot().map((p) => p.title)).toEqual(['◐ Fix login redirect'])
+  })
+
+  test('a plain shell that holds nothing still broadcasts its title', () => {
+    const seen = liveTitles()
+    pty.create({ id: 't1', cwd: '/' })
+
+    ptys.get('t1')!.data(PROMPT_READY + setTitle(SHELL_TITLE))
+
+    expect(seen.at(-1)).toBe(SHELL_TITLE)
+  })
+})
