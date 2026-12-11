@@ -1,5 +1,14 @@
 # Changelog
 
+## 0.9.7
+
+### Fixed
+
+- **Tab names on saved agents you haven't opened**: after a restart, a tab still
+  waiting to relaunch its agent keeps its saved task name in the sidebar and on
+  your phone. In 0.9.6 it showed the shell's own title (such as `user@host:~/dir`)
+  until you opened it, so you couldn't tell the sessions apart.
+
 ## 0.9.6
 
 ### Changed
