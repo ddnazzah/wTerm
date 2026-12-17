@@ -61,6 +61,7 @@ interface Entry {
   isVisibleInTranscriptOnly?: boolean
   origin?: unknown
   message?: { content?: unknown }
+  attachment?: { type?: string; prompt?: unknown; origin?: unknown }
 }
 
 /** Accumulated state; a reader keeps one per transcript and appends to it. */
@@ -93,8 +94,25 @@ function parseEntry(line: string): Entry | null {
   }
 }
 
+/** Newer Claude Code stamps every entry with an origin, the user's own prompts included. */
+const HUMAN_ORIGIN = 'human'
+/** A prompt the user typed while the agent was still working is stored as this attachment. */
+const QUEUED_PROMPT = 'queued_command'
+
+function isHumanOrigin(origin: unknown): boolean {
+  return typeof origin === 'object' && origin !== null && (origin as { kind?: unknown }).kind === HUMAN_ORIGIN
+}
+
 function isFromUser(entry: Entry): boolean {
-  return !(entry.isMeta || entry.isSidechain || entry.isCompactSummary || entry.isVisibleInTranscriptOnly || entry.origin)
+  if (entry.isMeta || entry.isSidechain || entry.isCompactSummary || entry.isVisibleInTranscriptOnly) return false
+  return !entry.origin || isHumanOrigin(entry.origin)
+}
+
+/** The text of a prompt queued mid-turn by the user, or '' for any other attachment. */
+function queuedPrompt(entry: Entry): string {
+  const { attachment } = entry
+  if (attachment?.type !== QUEUED_PROMPT || !isHumanOrigin(attachment.origin)) return ''
+  return typeof attachment.prompt === 'string' ? attachment.prompt : ''
 }
 
 function blocksOf(entry: Entry): Block[] {
@@ -161,6 +179,7 @@ export function collect(jsonl: string, into: Collected, budgetChars: number): Co
     const entry = parseEntry(line)
     if (!entry || !isFromUser(entry)) continue
     if (entry.type === 'user') acc = collectUser(blocksOf(entry), acc)
+    else if (entry.type === 'attachment') acc = collectUser([{ type: 'text', text: queuedPrompt(entry) }], acc)
     else if (entry.type === 'assistant') acc = collectAssistant(blocksOf(entry), acc)
   }
   return { ...acc, lines: tail(acc.lines, budgetChars) }
