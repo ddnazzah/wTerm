@@ -107,6 +107,55 @@ describe('parseTranscript', () => {
   })
 })
 
+// Claude Code 2.1.3xx stamps every entry with where it came from, the user's own
+// prompts included, and records a prompt typed mid-turn as a queued attachment.
+describe('prompts carrying an origin', () => {
+  const human = { origin: { kind: 'human' }, promptSource: 'typed', turnOrigin: 'human' }
+  const queued = (prompt: string, origin: unknown): string =>
+    JSON.stringify({ type: 'attachment', attachment: { type: 'queued_command', prompt, commandMode: 'prompt', origin } })
+
+  it('counts a prompt the user typed even though it is stamped with a human origin', () => {
+    const jsonl = [userText('Fix the gate', human), say('Committed. Say "push" to publish.'), userText('push', human)].join('\n')
+
+    const view = parseTranscript(jsonl, BIG_BUDGET)
+
+    expect(view.prompts).toEqual(['Fix the gate', 'push'])
+    expect(view.recent).toContain('user: push')
+  })
+
+  it('still drops an entry whose origin is not the user', () => {
+    const notice = { origin: { kind: 'task-notification', producer: 'session-task' }, promptSource: 'system' }
+    const jsonl = [userText('Real prompt', human), userText('A background job said: merge', notice)].join('\n')
+
+    expect(parseTranscript(jsonl, BIG_BUDGET).prompts).toEqual(['Real prompt'])
+  })
+
+  it('counts a prompt typed while the agent was still working', () => {
+    const jsonl = [
+      userText('push', human),
+      assistant([{ type: 'tool_use', name: 'Bash', input: { command: 'git push' } }]),
+      queued('merge', { kind: 'human' }),
+      say('Merged.'),
+    ].join('\n')
+
+    const view = parseTranscript(jsonl, BIG_BUDGET)
+
+    expect(view.prompts).toEqual(['push', 'merge'])
+    expect(view.recent).toContain('user: merge')
+  })
+
+  it('ignores a queued item that did not come from the user, and other attachments', () => {
+    const jsonl = [
+      userText('Real prompt', human),
+      queued('merge', { kind: 'task-notification' }),
+      queued('merge', undefined),
+      JSON.stringify({ type: 'attachment', attachment: { type: 'file', prompt: 'merge', origin: { kind: 'human' } } }),
+    ].join('\n')
+
+    expect(parseTranscript(jsonl, BIG_BUDGET).prompts).toEqual(['Real prompt'])
+  })
+})
+
 describe('readTranscript', () => {
   it('reads and parses a transcript file', async () => {
     const path = join(tmpdir(), `wterm-transcript-${process.pid}-${Date.now()}.jsonl`)
